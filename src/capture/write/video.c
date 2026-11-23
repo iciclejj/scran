@@ -22,11 +22,15 @@ enum video_encoder_index {
     // TODO: Why does it have such bad performance (high cpu usage, stutters) compared to libx264?
     VIDEO_ENCODER_LIBOPENH264,
     VIDEO_ENCODER_LIBSVTAV1,
+    // Encodes slower than libsvtav1, sometimes beyond the audio quantum.
+    // Possibly move this above libsvtav1 once we have a separate audio thread.
+    VIDEO_ENCODER_LIBVPX_VP9,
 };
 static const struct encoder_info video_encoders[] = {
     [VIDEO_ENCODER_LIBX264]     = { .encoder = "libx264",     .codec = "h264" },
     [VIDEO_ENCODER_LIBOPENH264] = { .encoder = "libopenh264", .codec = "h264" },
     [VIDEO_ENCODER_LIBSVTAV1]   = { .encoder = "libsvtav1",   .codec = "av1" },
+    [VIDEO_ENCODER_LIBVPX_VP9]  = { .encoder = "libvpx-vp9",  .codec = "vp9" },
 };
 
 // In order of priority
@@ -497,6 +501,30 @@ capture_video_init_writers(struct scran_output *st_output, const BLPointI dimens
             }
             break;
         case VIDEO_ENCODER_LIBOPENH264:
+            break;
+        case VIDEO_ENCODER_LIBVPX_VP9:
+            ffmpeg->video.codec_ctx->bit_rate = 0;
+            ret = av_opt_set(ffmpeg->video.codec_ctx->priv_data, "crf", "30", 0);
+            if (ret < 0) {
+                eprintf("WARNING: Failed to set libvpx-vp9 crf: %s\n", av_err2str(ret));
+                goto next_encoder;
+            }
+            ret = av_opt_set(ffmpeg->video.codec_ctx->priv_data, "deadline", "realtime", 0);
+            if (ret < 0) {
+                eprintf("WARNING: Failed to set libvpx-vp9 deadline: %s\n", av_err2str(ret));
+                goto next_encoder;
+            }
+            ffmpeg->video.codec_ctx->thread_count = 0; // 0 => auto.
+            ret = av_opt_set(ffmpeg->video.codec_ctx->priv_data, "row-mt", "1", 0);
+            if (ret < 0) {
+                eprintf("WARNING: Failed to set libvpx-vp9 row-mt: %s\n", av_err2str(ret));
+                goto next_encoder;
+            }
+            ret = av_opt_set(ffmpeg->video.codec_ctx->priv_data, "cpu-used", "8", 0);
+            if (ret < 0) {
+                eprintf("WARNING: Failed to set libvpx-vp9 cpu-used: %s\n", av_err2str(ret));
+                goto next_encoder;
+            }
             break;
         case VIDEO_ENCODER_LIBSVTAV1:
             ret = av_opt_set(ffmpeg->video.codec_ctx->priv_data, "crf", "30", 0);
