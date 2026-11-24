@@ -582,7 +582,7 @@ static const char help_string[] =
     "  --video-encoder <codec_or_encoder>\n"
     "         video codec (e.g. h264) or specific encoder (e.g. libx264)\n"
     "  --audio-encoder <codec_or_encoder>\n"
-    "         audio codec (e.g. aac) or specific encoder (e.g. aac)\n"
+    "         audio codec (e.g. opus) or specific encoder (e.g. libopus)\n"
     "  -A, --no-audio\n"
     "         disable audio capture (during video capture)\n"
     "         Note: audio capture requires PipeWire.\n"

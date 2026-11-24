@@ -325,7 +325,7 @@ See `scran -h` for more details
   --video-encoder <codec_or_encoder>
          video codec (e.g. h264) or specific encoder (e.g. libx264)
   --audio-encoder <codec_or_encoder>
-         audio codec (e.g. aac) or specific encoder (e.g. aac)
+         audio codec (e.g. opus) or specific encoder (e.g. libopus)
   -A, --no-audio
          disable audio capture (during video capture)
          Note: audio capture requires PipeWire.
