@@ -34,9 +34,9 @@ static struct {
     enum spa_audio_format format;
     int loop_fd;
     int epoll_fd;
-    bool pw_inited;
+    bool pw_inited; // this is just to guard pw_init/pw_deinit.
 
-    bool started;
+    bool capturing;
 
     _Static_assert(MAX_OUTPUTS <= 64, "max outputs must fit in mask");
     uint64_t active_outputs_mask; // as in `struct scran_outputs`
@@ -226,15 +226,9 @@ static const struct pw_stream_events stream_events = {
     // TODO: handle param_changed ?
 };
 
-// Deinit the pipewire listeners etc. without full pipewire deinit.
-//
-// scran_pipewire_start() reinits and reconnects.
-// scran_pipewire_destroy() does a full deinit.
-static void
-scran_pipewire_reset()
+void
+scran_pipewire_destroy()
 {
-    m_state.started = false;
-
     if (m_state.stream) {
         spa_hook_remove(&m_state.stream_listener);
         pw_stream_disconnect(m_state.stream);
@@ -262,6 +256,13 @@ scran_pipewire_reset()
         pw_loop_destroy(m_state.loop);
         m_state.loop  = NULL;
     }
+
+    if (m_state.pw_inited) {
+        pw_deinit();
+        m_state.pw_inited = false;
+    }
+
+    m_state.capturing = false;
 }
 
 // **Never** call this from within a pipewire callback unless you can guarantee
@@ -275,20 +276,8 @@ scran_pipewire_detach(struct scran_output *output)
     m_state.active_outputs_mask &= ~output_mask;
 
     if (!m_state.active_outputs_mask) {
-        scran_pipewire_reset();
+        scran_pipewire_destroy();
     }
-}
-
-// Full deinit
-void
-scran_pipewire_destroy()
-{
-    if (!m_state.pw_inited) {
-        return;
-    }
-    scran_pipewire_reset();
-    pw_deinit();
-    m_state.pw_inited = false;
 }
 
 void
@@ -298,13 +287,13 @@ scran_pipewire_prepare(int epoll_fd)
 }
 
 // scran_pipewire_prepare() must be called first to set epoll fd.
-// scran_pipewire_detach()/scran_pipewire_reset() cleans up.
+// scran_pipewire_detach()/scran_pipewire_destroy() cleans up.
 //
 // On failure, returns false and cleans up after itself.
 static bool
 scran_pipewire_start(enum spa_audio_format format)
 {
-    if (m_state.started) {
+    if (m_state.capturing) {
         if (m_state.format != format) {
             eprintf("Error: scran_pipewire_start() got different format than the previous call\n");
             return false;
@@ -312,8 +301,6 @@ scran_pipewire_start(enum spa_audio_format format)
         return true;
     }
 
-    // NOTE: We init it lazily here, since not all scran sessions will care
-    // about audio. pw_deinit() is called in this file/module's destroy function.
     if (!m_state.pw_inited) {
         pw_init(NULL, NULL);
         m_state.pw_inited = true;
@@ -402,11 +389,11 @@ scran_pipewire_start(enum spa_audio_format format)
         DEBUG("Pipewire stream connected.\n");
     }
 
-    m_state.started = true;
+    m_state.capturing = true;
     return true;
 
 fail:
-    scran_pipewire_reset();
+    scran_pipewire_destroy();
     return false;
 }
 
