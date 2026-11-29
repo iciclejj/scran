@@ -19,6 +19,10 @@
 #include "util/lib-interop.h"
 
 
+// Mask of `struct scran_output`
+typedef uint64_t output_mask_t;
+_Static_assert(MAX_OUTPUTS <= 64, "max outputs must fit in mask");
+
 
 static struct {
     struct pw_loop       *loop;
@@ -32,18 +36,16 @@ static struct {
     bool pw_inited; // this is just to guard pw_init/pw_deinit.
 
     bool capturing;
-
-    _Static_assert(MAX_OUTPUTS <= 64, "max outputs must fit in mask");
-    uint64_t active_outputs_mask; // as in `struct scran_outputs`
+    output_mask_t locks;
 } m_state = {
     .epoll_fd = -1,
     .loop_fd = -1,
     .format = SPA_AUDIO_FORMAT_UNKNOWN,
 };
 
-static inline uint64_t
+static inline output_mask_t
 get_output_mask(struct scran_output *output) {
-    return 1ULL << get_output_array_index(output);
+    return (output_mask_t)1 << get_output_array_index(output);
 }
 
 
@@ -120,7 +122,7 @@ on_process(void *data)
     }
 
     FOR_EACH_OUTPUT(i, output) {
-        if (!(get_output_mask(output) & m_state.active_outputs_mask)) {
+        if (!(get_output_mask(output) & m_state.locks)) {
             continue;
         }
         if (!capture_video_is_live(output)) {
@@ -416,10 +418,10 @@ scran_pipewire_attach(struct scran_output *output, enum AVSampleFormat sample_fo
         return false;
     }
 
-    uint64_t output_mask = get_output_mask(output);
+    const output_mask_t output_mask = get_output_mask(output);
 
-    assert(!(m_state.active_outputs_mask & output_mask));
-    m_state.active_outputs_mask |= output_mask;
+    assert(!(m_state.locks & output_mask));
+    m_state.locks |= output_mask;
 
     return true;
 }
@@ -429,12 +431,12 @@ scran_pipewire_attach(struct scran_output *output, enum AVSampleFormat sample_fo
 void
 scran_pipewire_detach(struct scran_output *output)
 {
-    uint64_t output_mask = get_output_mask(output);
+    const output_mask_t output_mask = get_output_mask(output);
 
-    assert(m_state.active_outputs_mask & output_mask);
-    m_state.active_outputs_mask &= ~output_mask;
+    assert(m_state.locks & output_mask);
+    m_state.locks &= ~output_mask;
 
-    if (!m_state.active_outputs_mask) {
+    if (!m_state.locks) {
         scran_pipewire_destroy();
     }
 }
@@ -453,7 +455,7 @@ scran_pipewire_update(int fd_ready)
     if (err < 0) {
         eprintf("Error: Failed to iterate pipewire loop: %s\n", strerror(-err));
         FOR_EACH_OUTPUT(i, output) {
-            if ((get_output_mask(output) & m_state.active_outputs_mask)
+            if ((get_output_mask(output) & m_state.locks)
                 && capture_video_is_live(output)
             ) {
                 output->capture.ffmpeg_ctx.failure_mask |= SCRAN_VIDEO_FAILURE_AUDIO_STREAM;
