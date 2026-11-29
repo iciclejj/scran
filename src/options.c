@@ -27,10 +27,12 @@ advance_filename_file_extension(
     char *restrict fn,
     ssize_t *i_fn
 ) {
-    assert(*i_fn < SCRAN_OUTPUT_FILENAME_SIZE_MAX - SCRAN_OUTPUT_FILE_EXTENSION_SIZE_MAX);
+    assert(*i_fn <= SCRAN_OUTPUT_FILENAME_STRLEN_MAX - SCRAN_OUTPUT_DOTTED_FILE_EXTENSION_STRLEN_MAX);
+    assert(ext[0] != '\0' && ext[0] != '.');
+    fn[(*i_fn)++] = '.';
 
     ssize_t i_ext = 0;
-    while (i_ext < SCRAN_OUTPUT_FILE_EXTENSION_SIZE_MAX && ext[i_ext] != '\0') {
+    while (i_ext < SCRAN_OUTPUT_FILE_EXTENSION_STRLEN_MAX && ext[i_ext] != '\0') {
         fn[(*i_fn)++] = ext[i_ext++];
     }
 }
@@ -43,9 +45,9 @@ create_filename(
     const struct tm *tm,
     char filename_out[static restrict SCRAN_OUTPUT_FILENAME_SIZE_MAX]
 ) {
-    static const ssize_t format_max         = SCRAN_OUTPUT_FILENAME_FORMATSTRING_SIZE_MAX;
-    static const ssize_t file_extension_max = SCRAN_OUTPUT_FILE_EXTENSION_SIZE_MAX;
-    static const ssize_t filename_strlen_max   = SCRAN_OUTPUT_FILENAME_STRLEN_MAX;
+    static const ssize_t format_max          = SCRAN_OUTPUT_FILENAME_FORMATSTRING_SIZE_MAX;
+    static const ssize_t file_extension_max  = SCRAN_OUTPUT_DOTTED_FILE_EXTENSION_STRLEN_MAX;
+    static const ssize_t filename_strlen_max = SCRAN_OUTPUT_FILENAME_STRLEN_MAX;
 
     ssize_t i_out = 0;
     ssize_t i_fmt = 0;
@@ -134,7 +136,7 @@ create_filename_mock_time(
     const char format[static restrict SCRAN_OUTPUT_FILENAME_FORMATSTRING_SIZE_MAX]
 ) {
     char _tmp[SCRAN_OUTPUT_FILENAME_SIZE_MAX];
-    static const char _file_extension[SCRAN_OUTPUT_FILE_EXTENSION_SIZE_MAX] = ".test";
+    static const char _file_extension[SCRAN_OUTPUT_FILE_EXTENSION_SIZE_MAX] = "test";
     static const struct timespec _ts = {
         .tv_sec = 52582958239532, .tv_nsec = NSEC_PER_SEC - 1
     };
@@ -575,6 +577,12 @@ static const char help_string[] =
     // TODO:
     // "  -ee  like -e, but ensure the scran process exits fully\n"
     // "         Equivalent to -Be"
+    "  --video-format <format>\n"
+    "         video container format (e.g. mp4)\n"
+    "  --video-encoder <codec_or_encoder>\n"
+    "         video codec (e.g. h264) or specific encoder (e.g. libx264)\n"
+    "  --audio-encoder <codec_or_encoder>\n"
+    "         audio codec (e.g. opus) or specific encoder (e.g. libopus)\n"
     "  -A, --no-audio\n"
     "         disable audio capture (during video capture)\n"
     "         Note: audio capture requires PipeWire.\n"
@@ -646,6 +654,9 @@ scran_handle_args(int argc, char *const *argv)
     enum {
         _LAST_SHORT_OPT = UCHAR_MAX,
         OPT_HIDE_UI,
+        OPT_VIDEO_FORMAT,
+        OPT_VIDEO_ENCODER,
+        OPT_AUDIO_ENCODER,
     };
 
     static const struct option long_options[] = {
@@ -662,6 +673,9 @@ scran_handle_args(int argc, char *const *argv)
         { "geometry",              required_argument, NULL, 'g' },
         { "no-notifications",      no_argument,       NULL, 'N' },
         { "hide-ui",               required_argument, NULL, OPT_HIDE_UI },
+        { "video-format",          required_argument, NULL, OPT_VIDEO_FORMAT },
+        { "video-encoder",         required_argument, NULL, OPT_VIDEO_ENCODER },
+        { "audio-encoder",         required_argument, NULL, OPT_AUDIO_ENCODER },
         { "version",               no_argument,       NULL, 'v' },
         { "help",                  no_argument,       NULL, 'h' },
         { }
@@ -706,6 +720,21 @@ scran_handle_args(int argc, char *const *argv)
             }
             break;
         case 'N': options->no_notifications                      = true;   break;
+        case OPT_VIDEO_FORMAT:
+            if (!capture_video_set_format(optarg)) {
+                return false;
+            }
+            break;
+        case OPT_VIDEO_ENCODER:
+            if (!capture_video_set_video_encoder(optarg)) {
+                return false;
+            }
+            break;
+        case OPT_AUDIO_ENCODER:
+            if (!capture_video_set_audio_encoder(optarg)) {
+                return false;
+            }
+            break;
         case OPT_HIDE_UI:
             if (!strcmp(optarg, "partial")) {
                 options->hide_ui_level = SCRAN_OPT_HIDE_UI_ITEMS;

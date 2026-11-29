@@ -320,6 +320,12 @@ See `scran -h` for more details
          press-only mouse buttons (presses toggle pressed/released state)
   -e, --capture-and-exit
          automatically capture and exit immediately after initial selection
+  --video-format <format>
+         video container format (e.g. mp4)
+  --video-encoder <codec_or_encoder>
+         video codec (e.g. h264) or specific encoder (e.g. libx264)
+  --audio-encoder <codec_or_encoder>
+         audio codec (e.g. opus) or specific encoder (e.g. libopus)
   -A, --no-audio
          disable audio capture (during video capture)
          Note: audio capture requires PipeWire.
