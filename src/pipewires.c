@@ -231,6 +231,7 @@ scran_pipewire_destroy()
 {
     if (m_state.stream) {
         spa_hook_remove(&m_state.stream_listener);
+        spa_zero(m_state.stream_listener);
         pw_stream_disconnect(m_state.stream);
         pw_stream_destroy(m_state.stream);
         m_state.stream = NULL;
@@ -354,10 +355,9 @@ scran_pipewire_start(enum spa_audio_format format)
         eprintf("WARNING: Failed to create PipeWire stream\n");
         goto fail;
     }
+    pw_stream_add_listener(m_state.stream, &m_state.stream_listener, &stream_events, NULL);
 
     m_state.format = format;
-
-    pw_stream_add_listener(m_state.stream, &m_state.stream_listener, &stream_events, NULL);
 
     // Connect the stream
     {
