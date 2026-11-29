@@ -312,17 +312,18 @@ scran_pipewire_start(enum spa_audio_format format)
         goto fail;
     }
     pw_loop_enter(m_state.loop);
-    m_state.loop_fd = pw_loop_get_fd(m_state.loop);
+    const int loop_fd = pw_loop_get_fd(m_state.loop);
 
     assert(m_state.epoll_fd != -1);
     struct epoll_event epoll_event = {
         .events = EPOLLIN,
-        .data.fd = m_state.loop_fd
+        .data.fd = loop_fd
     };
-    if (epoll_ctl(m_state.epoll_fd, EPOLL_CTL_ADD, m_state.loop_fd, &epoll_event) < 0) {
+    if (epoll_ctl(m_state.epoll_fd, EPOLL_CTL_ADD, loop_fd, &epoll_event) < 0) {
         eprintf("WARNING: Failed to add PipeWire loop fd to epoll: %s\n", strerror(errno));
         goto fail;
     }
+    m_state.loop_fd = loop_fd;
 
     m_state.ctx = pw_context_new(m_state.loop, NULL, 0);
     if (!m_state.ctx) {
