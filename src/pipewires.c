@@ -108,7 +108,6 @@ on_process(void *data)
     }
 
     struct _planes {
-        // XXX TODO: FR/FL should be mapped to 0/1 dynamically.
         const float *samples[SCRAN_PIPEWIRE_N_CHANNELS];
     };
     struct _planes spa_buf_planes;
@@ -247,7 +246,6 @@ done:
 static const struct pw_stream_events stream_events = {
     PW_VERSION_STREAM_EVENTS,
     .process = on_process,
-    // TODO: handle param_changed ?
 };
 
 
@@ -340,7 +338,8 @@ scran_pipewire_start(enum spa_audio_format format)
                 &(struct spa_audio_info_raw){
                     .format   = format,
                     .rate     = SCRAN_PIPEWIRE_SAMPLE_RATE,
-                    .channels = SCRAN_PIPEWIRE_N_CHANNELS
+                    .channels = SCRAN_PIPEWIRE_N_CHANNELS,
+                    .position = SCRAN_PIPEWIRE_CHANNEL_POSITIONS
                 }
             )
         };

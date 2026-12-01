@@ -184,7 +184,7 @@ init_ffmpeg_audio(struct scran_output *st_output, uint32_t audio_encoder_mask)
     struct ffmpeg_context *ffmpeg = &st_output->capture.ffmpeg_ctx;
 
     int ret;
-    static const AVChannelLayout channel_layout = AV_CHANNEL_LAYOUT_STEREO;
+    static const AVChannelLayout channel_layout = SCRAN_AV_CHANNEL_LAYOUT;
     static const int             sample_rate    = SCRAN_PIPEWIRE_SAMPLE_RATE;
     static const AVRational      time_base      = { 1, NSEC_PER_SEC };
 
