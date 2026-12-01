@@ -264,7 +264,7 @@ scran_pipewire_prepare(int epoll_fd)
 
 // Stops capture and destroys all pipewire state.
 static void
-scran_pipewire_destroy()
+destroy()
 {
     if (m_state.stream) {
         spa_hook_remove(&m_state.stream_listener);
@@ -303,17 +303,16 @@ scran_pipewire_destroy()
     m_state.capturing = false;
 }
 
-
 // scran_pipewire_prepare() must be called first to set epoll fd.
-// scran_pipewire_detach()/scran_pipewire_destroy() cleans up.
+// scran_pipewire_detach()/destroy() cleans up.
 //
 // On failure, returns false and cleans up after itself.
 static bool
-scran_pipewire_start(enum spa_audio_format format)
+start(enum spa_audio_format format)
 {
     if (m_state.capturing) {
         if (m_state.format != format) {
-            eprintf("Error: scran_pipewire_start() got different format than the previous call\n");
+            eprintf("Error: pipewires.c:start() got different format than the previous call\n");
             return false;
         }
         return true;
@@ -412,7 +411,7 @@ scran_pipewire_start(enum spa_audio_format format)
     return true;
 
 fail:
-    scran_pipewire_destroy();
+    destroy();
     return false;
 }
 
@@ -421,7 +420,7 @@ fail:
 bool
 scran_pipewire_attach(struct scran_output *output, enum AVSampleFormat sample_format)
 {
-    if (!scran_pipewire_start(ffmpeg_sample_format_to_pipewire(sample_format))) {
+    if (!start(ffmpeg_sample_format_to_pipewire(sample_format))) {
         return false;
     }
 
@@ -444,7 +443,7 @@ scran_pipewire_detach(struct scran_output *output)
     m_state.locks &= ~output_mask;
 
     if (!m_state.locks) {
-        scran_pipewire_destroy();
+        destroy();
     }
 }
 
