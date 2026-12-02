@@ -19,10 +19,9 @@
 #include "util/lib-interop.h"
 
 
-static const enum AVSampleFormat m_supported_formats[] = {
-    [0] = AV_SAMPLE_FMT_FLTP, // Default if the encoder accepts any format
-    AV_SAMPLE_FMT_FLT,
-};
+// Mask of `struct scran_output`
+typedef uint64_t output_mask_t;
+_Static_assert(MAX_OUTPUTS <= 64, "max outputs must fit in mask");
 
 
 static struct {
@@ -34,22 +33,54 @@ static struct {
     enum spa_audio_format format;
     int loop_fd;
     int epoll_fd;
-    bool pw_inited;
+    bool pw_inited; // state of pw_init()/pw_deinit().
 
-    bool started;
-
-    _Static_assert(MAX_OUTPUTS <= 64, "max outputs must fit in mask");
-    uint64_t active_outputs_mask; // as in `struct scran_outputs`
+    bool capturing;
+    output_mask_t locks;
 } m_state = {
     .epoll_fd = -1,
     .loop_fd = -1,
     .format = SPA_AUDIO_FORMAT_UNKNOWN,
 };
 
-
-static inline uint64_t
+static inline output_mask_t
 get_output_mask(struct scran_output *output) {
-    return 1ULL << get_output_array_index(output);
+    return (output_mask_t)1 << get_output_array_index(output);
+}
+
+bool
+scran_pipewire_is_active()
+{
+    return m_state.pw_inited;
+}
+
+
+static const enum AVSampleFormat m_supported_formats[] = {
+    [0] = AV_SAMPLE_FMT_FLTP, // Default if the encoder accepts any format
+    AV_SAMPLE_FMT_FLT,
+};
+
+// encoder_formats == NULL means any format is accepted.
+// encoder_formats is terminated by AV_SAMPLE_FMT_NONE
+//     See avcodec_get_supported_config()
+//
+// Returns AV_SAMPLE_FMT_NONE if none of encoder_formats can be captured.
+enum AVSampleFormat
+scran_pipewire_select_sample_format(const enum AVSampleFormat *encoder_formats)
+{
+    if (!encoder_formats) {
+        return m_supported_formats[0];
+    }
+
+    for (const enum AVSampleFormat *enc_fmt = encoder_formats; *enc_fmt != AV_SAMPLE_FMT_NONE; ++enc_fmt) {
+        for (size_t i = 0; i < ARRAY_LEN(m_supported_formats); ++i) {
+            if (*enc_fmt == m_supported_formats[i]) {
+                return *enc_fmt;
+            }
+        }
+    }
+
+    return AV_SAMPLE_FMT_NONE;
 }
 
 
@@ -83,7 +114,6 @@ on_process(void *data)
     }
 
     struct _planes {
-        // XXX TODO: FR/FL should be mapped to 0/1 dynamically.
         const float *samples[SCRAN_PIPEWIRE_N_CHANNELS];
     };
     struct _planes spa_buf_planes;
@@ -97,7 +127,7 @@ on_process(void *data)
     }
 
     FOR_EACH_OUTPUT(i, output) {
-        if (!(get_output_mask(output) & m_state.active_outputs_mask)) {
+        if (!(get_output_mask(output) & m_state.locks)) {
             continue;
         }
         if (!capture_video_is_live(output)) {
@@ -219,24 +249,26 @@ done:
     pw_stream_queue_buffer(m_state.stream, pw_buf);
 }
 
-
 static const struct pw_stream_events stream_events = {
     PW_VERSION_STREAM_EVENTS,
     .process = on_process,
-    // TODO: handle param_changed ?
 };
 
-// Deinit the pipewire listeners etc. without full pipewire deinit.
-//
-// scran_pipewire_start() reinits and reconnects.
-// scran_pipewire_destroy() does a full deinit.
-static void
-scran_pipewire_reset()
-{
-    m_state.started = false;
 
+void
+scran_pipewire_prepare(int epoll_fd)
+{
+    m_state.epoll_fd = epoll_fd;
+}
+
+
+// Stops capture and destroys all pipewire state.
+static void
+destroy()
+{
     if (m_state.stream) {
         spa_hook_remove(&m_state.stream_listener);
+        spa_zero(m_state.stream_listener);
         pw_stream_disconnect(m_state.stream);
         pw_stream_destroy(m_state.stream);
         m_state.stream = NULL;
@@ -262,58 +294,30 @@ scran_pipewire_reset()
         pw_loop_destroy(m_state.loop);
         m_state.loop  = NULL;
     }
-}
 
-// **Never** call this from within a pipewire callback unless you can guarantee
-// that the pipewire state will not get reset.
-void
-scran_pipewire_detach(struct scran_output *output)
-{
-    uint64_t output_mask = get_output_mask(output);
-
-    assert(m_state.active_outputs_mask & output_mask);
-    m_state.active_outputs_mask &= ~output_mask;
-
-    if (!m_state.active_outputs_mask) {
-        scran_pipewire_reset();
+    if (m_state.pw_inited) {
+        pw_deinit();
+        m_state.pw_inited = false;
     }
-}
 
-// Full deinit
-void
-scran_pipewire_destroy()
-{
-    if (!m_state.pw_inited) {
-        return;
-    }
-    scran_pipewire_reset();
-    pw_deinit();
-    m_state.pw_inited = false;
-}
-
-void
-scran_pipewire_prepare(int epoll_fd)
-{
-    m_state.epoll_fd = epoll_fd;
+    m_state.capturing = false;
 }
 
 // scran_pipewire_prepare() must be called first to set epoll fd.
-// scran_pipewire_detach()/scran_pipewire_reset() cleans up.
+// scran_pipewire_detach()/destroy() cleans up.
 //
 // On failure, returns false and cleans up after itself.
 static bool
-scran_pipewire_start(enum spa_audio_format format)
+start(enum spa_audio_format format)
 {
-    if (m_state.started) {
+    if (m_state.capturing) {
         if (m_state.format != format) {
-            eprintf("Error: scran_pipewire_start() got different format than the previous call\n");
+            eprintf("Error: pipewires.c:start() got different format than the previous call\n");
             return false;
         }
         return true;
     }
 
-    // NOTE: We init it lazily here, since not all scran sessions will care
-    // about audio. pw_deinit() is called in this file/module's destroy function.
     if (!m_state.pw_inited) {
         pw_init(NULL, NULL);
         m_state.pw_inited = true;
@@ -325,17 +329,18 @@ scran_pipewire_start(enum spa_audio_format format)
         goto fail;
     }
     pw_loop_enter(m_state.loop);
-    m_state.loop_fd = pw_loop_get_fd(m_state.loop);
+    const int loop_fd = pw_loop_get_fd(m_state.loop);
 
     assert(m_state.epoll_fd != -1);
     struct epoll_event epoll_event = {
         .events = EPOLLIN,
-        .data.fd = m_state.loop_fd
+        .data.fd = loop_fd
     };
-    if (epoll_ctl(m_state.epoll_fd, EPOLL_CTL_ADD, m_state.loop_fd, &epoll_event) < 0) {
+    if (epoll_ctl(m_state.epoll_fd, EPOLL_CTL_ADD, loop_fd, &epoll_event) < 0) {
         eprintf("WARNING: Failed to add PipeWire loop fd to epoll: %s\n", strerror(errno));
         goto fail;
     }
+    m_state.loop_fd = loop_fd;
 
     m_state.ctx = pw_context_new(m_state.loop, NULL, 0);
     if (!m_state.ctx) {
@@ -366,10 +371,9 @@ scran_pipewire_start(enum spa_audio_format format)
         eprintf("WARNING: Failed to create PipeWire stream\n");
         goto fail;
     }
+    pw_stream_add_listener(m_state.stream, &m_state.stream_listener, &stream_events, NULL);
 
     m_state.format = format;
-
-    pw_stream_add_listener(m_state.stream, &m_state.stream_listener, &stream_events, NULL);
 
     // Connect the stream
     {
@@ -382,7 +386,8 @@ scran_pipewire_start(enum spa_audio_format format)
                 &(struct spa_audio_info_raw){
                     .format   = format,
                     .rate     = SCRAN_PIPEWIRE_SAMPLE_RATE,
-                    .channels = SCRAN_PIPEWIRE_N_CHANNELS
+                    .channels = SCRAN_PIPEWIRE_N_CHANNELS,
+                    .position = SCRAN_PIPEWIRE_CHANNEL_POSITIONS
                 }
             )
         };
@@ -402,52 +407,46 @@ scran_pipewire_start(enum spa_audio_format format)
         DEBUG("Pipewire stream connected.\n");
     }
 
-    m_state.started = true;
+    m_state.capturing = true;
     return true;
 
 fail:
-    scran_pipewire_reset();
+    destroy();
     return false;
 }
 
-// encoder_formats == NULL means any format is accepted.
-// encoder_formats is terminated by AV_SAMPLE_FMT_NONE
-//     See avcodec_get_supported_config()
-//
-// Returns AV_SAMPLE_FMT_NONE if none of encoder_formats can be captured.
-enum AVSampleFormat
-scran_pipewire_select_sample_format(const enum AVSampleFormat *encoder_formats)
-{
-    if (!encoder_formats) {
-        return m_supported_formats[0];
-    }
-
-    for (const enum AVSampleFormat *enc_fmt = encoder_formats; *enc_fmt != AV_SAMPLE_FMT_NONE; ++enc_fmt) {
-        for (size_t i = 0; i < ARRAY_LEN(m_supported_formats); ++i) {
-            if (*enc_fmt == m_supported_formats[i]) {
-                return *enc_fmt;
-            }
-        }
-    }
-
-    return AV_SAMPLE_FMT_NONE;
-}
 
 // sample_format must come from scran_pipewire_select_sample_format().
 bool
 scran_pipewire_attach(struct scran_output *output, enum AVSampleFormat sample_format)
 {
-    if (!scran_pipewire_start(ffmpeg_sample_format_to_pipewire(sample_format))) {
+    if (!start(ffmpeg_sample_format_to_pipewire(sample_format))) {
         return false;
     }
 
-    uint64_t output_mask = get_output_mask(output);
+    const output_mask_t output_mask = get_output_mask(output);
 
-    assert(!(m_state.active_outputs_mask & output_mask));
-    m_state.active_outputs_mask |= output_mask;
+    assert(!(m_state.locks & output_mask));
+    m_state.locks |= output_mask;
 
     return true;
 }
+
+// **Never** call this from within a pipewire callback unless you can guarantee
+// that the pipewire state will not get reset.
+void
+scran_pipewire_detach(struct scran_output *output)
+{
+    const output_mask_t output_mask = get_output_mask(output);
+
+    assert(m_state.locks & output_mask);
+    m_state.locks &= ~output_mask;
+
+    if (!m_state.locks) {
+        destroy();
+    }
+}
+
 
 bool
 scran_pipewire_update(int fd_ready)
@@ -462,7 +461,7 @@ scran_pipewire_update(int fd_ready)
     if (err < 0) {
         eprintf("Error: Failed to iterate pipewire loop: %s\n", strerror(-err));
         FOR_EACH_OUTPUT(i, output) {
-            if ((get_output_mask(output) & m_state.active_outputs_mask)
+            if ((get_output_mask(output) & m_state.locks)
                 && capture_video_is_live(output)
             ) {
                 output->capture.ffmpeg_ctx.failure_mask |= SCRAN_VIDEO_FAILURE_AUDIO_STREAM;

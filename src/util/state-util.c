@@ -10,8 +10,8 @@
 #include "selection-surface.h"
 
 
-void
-scran_request_exit()
+static void
+set_exit_state()
 {
     g_state.exit_requested = true;
 
@@ -29,9 +29,39 @@ scran_request_exit()
             capture->fullscreen_video_pending_audio_disabled = false; // (not really needed)
             capture_fullscreen_end(st_output, awaiting);
         }
+    }
+}
 
-        if (capture->video_stage == SCRAN_VIDEO_STAGE_CAPTURING) {
+void
+scran_request_exit()
+{
+    set_exit_state();
+
+    FOR_EACH_OUTPUT(i, st_output) {
+        if (st_output->capture.video_stage == SCRAN_VIDEO_STAGE_CAPTURING) {
             capture_video_request_stop(st_output);
+        }
+    }
+}
+
+void
+scran_handle_forced_exit()
+{
+    set_exit_state();
+
+    FOR_EACH_OUTPUT(i, output) {
+        if (capture_video_is_live(output)) {
+            struct capture_frame_context *frame_ctx = &output->capture.frame_ctx;
+
+            frame_ctx->consumers &= ~SCRAN_CAPTURE_FRAME_CONSUMER_VIDEO;
+            if (frame_ctx->frame && !frame_ctx->consumers) {
+                capture_destroy_frame(capture_view_from_frame(frame_ctx));
+            }
+
+            // Since we don't force a last frame
+            output->capture.ffmpeg_ctx.failure_mask |= SCRAN_VIDEO_FAILURE_VIDEO_STREAM;
+
+            capture_video_finish(output);
         }
     }
 }

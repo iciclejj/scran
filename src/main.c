@@ -895,8 +895,6 @@ run_main_loop(struct scran_signal_masks *signal_masks)
         scran_ui_timeout_ms = update_ui();
     };
 
-    scran_pipewire_destroy();
-
     return true;
 }
 
@@ -950,6 +948,7 @@ int main(int argc, char *argv[])
 
     if (!run_main_loop(&signal_masks)) {
         eprintf("Main loop returned with error. Attempting normal cleanup.\n");
+        scran_handle_forced_exit();
     }
 
 
@@ -957,6 +956,7 @@ int main(int argc, char *argv[])
     wl_display_dispatch_pending(g_state.globals.display);
     wl_display_roundtrip(g_state.globals.display);
 
+    assert(!scran_pipewire_is_active());
 
     init_postmem__destroy();
     init_meminit__destroy(&shm_arena, &private_arena);
