@@ -101,7 +101,7 @@ init_premem__selection__destroy(struct scran_output *st_output)
 bool
 init_postmem__selection(struct scran_output *st_output, BLBoxI *custom_initial_selection)
 {
-    DEBUG("init_postmem__selection()\n");
+    DEBUG("%s()\n", __func__);
 
     struct scran_output_selectionContext *selection_ctx     = &st_output->selection_ctx;
     struct scran_output_selectionSurface *selection_surface = &st_output->selection_surface;

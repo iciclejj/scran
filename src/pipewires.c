@@ -312,7 +312,7 @@ start(enum spa_audio_format format)
 {
     if (m_state.capturing) {
         if (m_state.format != format) {
-            eprintf("Error: pipewires.c:start() got different format than the previous call\n");
+            eprintf("Error: %s:%s() got different format than the previous call\n", __FILE__, __func__);
             return false;
         }
         return true;

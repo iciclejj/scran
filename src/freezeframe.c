@@ -232,7 +232,7 @@ freezeframe_surface_update_scale_size_viewport(
     struct scran_output_freezeframe *freezeframe    = &st_output->freezeframe;
     struct scran_output_surface     *parent_surface = &st_output->selection_surface.surface;
 
-    DEBUG("  freezeframe_surface_update_scale_size_viewport()\n");
+    DEBUG("  %s()\n", __func__);
 
     // We "hardcode" these for freezeframe, since it should equal to the capture
     // buffer size.
