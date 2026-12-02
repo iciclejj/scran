@@ -1,7 +1,7 @@
 project(
   'scran', 'c',
   version: files('VERSION'),
-  meson_version: '>=1.1.0',
+  meson_version: '>=1.3.0',
   license: 'MIT AND OFL-1.1',
   license_files: ['./LICENSE', 'font/Iosevka.license', 'font/NerdFontsSymbolsOnly.license',],
   default_options: [
@@ -25,6 +25,15 @@ add_project_arguments(
 
     '-DSCRAN_VERSION_STRING="v@0@"'.format(meson.project_version()),
   ],
+  language: 'c'
+)
+
+fs = import('fs')
+relative_src_root = fs.relative_to(meson.project_source_root(), meson.project_build_root())
+add_project_arguments(
+  cc.get_supported_arguments([
+    '-fmacro-prefix-map=@0@/='.format(relative_src_root),
+  ]),
   language: 'c'
 )
 
