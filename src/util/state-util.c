@@ -214,7 +214,7 @@ update_surface_scale_bufsize_viewport(
     struct scran_output *st_output
 ) {
     struct scran_output_surface *st_surface = &st_output->selection_surface.surface;
-    DEBUG("  update_surface_scale_bufsize_viewport()\n");
+    DEBUG("  %s()\n", __func__);
 
     DEBUG("    Updating scale and size...\n");
     update_surface_scale_and_size(st_surface);

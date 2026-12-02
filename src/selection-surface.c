@@ -1342,7 +1342,7 @@ request_selection_surface_frame_callback(struct scran_output *output)
 void
 init_selection_surface_content(struct scran_output *output)
 {
-    DEBUG("  init_selection_surface_content()\n");
+    DEBUG("  %s()\n", __func__);
 
     struct scran_output_selectionSurface *selection_surface = &output->selection_surface;
     struct BLBoxI                         initial_box       =  output->initial_selection;

@@ -331,7 +331,7 @@ cursor_reinit(struct scran_output *output)
     //   set_buffer_scale instead.
     int scale = get_integer_cursor_scale(output);
     if (scale == 0) {
-        eprintf("Warning: reinit_cursor() got scale=0; using scale=1\n");
+        eprintf("Warning: %s() got scale=0; using scale=1\n", __func__);
         scale = 1;
     }
     wl_surface_set_buffer_scale(cursor->wl_surface, scale);

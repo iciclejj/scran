@@ -180,8 +180,8 @@ scran_update_output_filepath(
         || SCRAN_OUTPUT_FILEPATH_SIZE_MAX - path->filename_offset < SCRAN_OUTPUT_FILENAME_SIZE_MAX
     ) {
         eprintf(
-            "Error: scran_update_output_filepath: invalid offset: %zd. THIS IS A BUG, please open an issue.\n",
-            path->filename_offset
+            "Error: %s: invalid offset: %zd. THIS IS A BUG, please open an issue.\n",
+            __func__, path->filename_offset
         );
         exit(EXIT_FAILURE);
     }
@@ -222,7 +222,7 @@ scran_parse_slurp_string(
 static inline bool
 mkdir_recursive(struct scran_write_path *path)
 {
-    DEBUG("_mkdir_recursive()\n");
+    DEBUG("%s()\n", __func__);
 
     if (path->filename_offset == 0) {
         return true;
@@ -231,7 +231,7 @@ mkdir_recursive(struct scran_write_path *path)
     // TODO: Make an NDEBUG_ASSERT macro? This shouldn't really ever happen, but
     // worth being safe here.
     if (path->filename_offset > SCRAN_OUTPUT_DIRPATH_STRLEN_MAX || path->str[path->filename_offset] != '\0') {
-        eprintf("Error: _mkdir_recursive input length long. THIS IS A BUG, please open an issue.\n");
+        eprintf("Error: %s input length too long. THIS IS A BUG, please open an issue.\n", __func__);
         return false;
     }
 
