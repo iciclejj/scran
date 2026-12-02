@@ -22,6 +22,7 @@ void update_selection_surface_viewport(struct scran_output *st_output);
 double get_surface_scale_factor_normalized(struct scran_output_surface *st_surface);
 void do_scale_updates(struct scran_output *st_output);
 void scran_request_exit(void);
+void scran_handle_forced_exit(void);
 
 
 static inline void

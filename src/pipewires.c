@@ -33,7 +33,7 @@ static struct {
     enum spa_audio_format format;
     int loop_fd;
     int epoll_fd;
-    bool pw_inited; // this is just to guard pw_init/pw_deinit.
+    bool pw_inited; // state of pw_init()/pw_deinit().
 
     bool capturing;
     output_mask_t locks;
@@ -46,6 +46,12 @@ static struct {
 static inline output_mask_t
 get_output_mask(struct scran_output *output) {
     return (output_mask_t)1 << get_output_array_index(output);
+}
+
+bool
+scran_pipewire_is_active()
+{
+    return m_state.pw_inited;
 }
 
 
@@ -255,6 +261,49 @@ scran_pipewire_prepare(int epoll_fd)
     m_state.epoll_fd = epoll_fd;
 }
 
+
+// Stops capture and destroys all pipewire state.
+static void
+scran_pipewire_destroy()
+{
+    if (m_state.stream) {
+        spa_hook_remove(&m_state.stream_listener);
+        spa_zero(m_state.stream_listener);
+        pw_stream_disconnect(m_state.stream);
+        pw_stream_destroy(m_state.stream);
+        m_state.stream = NULL;
+    }
+
+    if (m_state.core) {
+        pw_core_disconnect(m_state.core);
+        m_state.core = NULL;
+    }
+
+    if (m_state.ctx) {
+        pw_context_destroy(m_state.ctx);
+        m_state.ctx = NULL;
+    }
+
+    if (m_state.loop_fd != -1) {
+        epoll_ctl(m_state.epoll_fd, EPOLL_CTL_DEL, m_state.loop_fd, NULL);
+        m_state.loop_fd  = -1;
+    }
+
+    if (m_state.loop) {
+        pw_loop_leave(m_state.loop);
+        pw_loop_destroy(m_state.loop);
+        m_state.loop  = NULL;
+    }
+
+    if (m_state.pw_inited) {
+        pw_deinit();
+        m_state.pw_inited = false;
+    }
+
+    m_state.capturing = false;
+}
+
+
 // scran_pipewire_prepare() must be called first to set epoll fd.
 // scran_pipewire_detach()/scran_pipewire_destroy() cleans up.
 //
@@ -365,47 +414,6 @@ scran_pipewire_start(enum spa_audio_format format)
 fail:
     scran_pipewire_destroy();
     return false;
-}
-
-// Stops capture and destroys all pipewire state.
-void
-scran_pipewire_destroy()
-{
-    if (m_state.stream) {
-        spa_hook_remove(&m_state.stream_listener);
-        spa_zero(m_state.stream_listener);
-        pw_stream_disconnect(m_state.stream);
-        pw_stream_destroy(m_state.stream);
-        m_state.stream = NULL;
-    }
-
-    if (m_state.core) {
-        pw_core_disconnect(m_state.core);
-        m_state.core = NULL;
-    }
-
-    if (m_state.ctx) {
-        pw_context_destroy(m_state.ctx);
-        m_state.ctx = NULL;
-    }
-
-    if (m_state.loop_fd != -1) {
-        epoll_ctl(m_state.epoll_fd, EPOLL_CTL_DEL, m_state.loop_fd, NULL);
-        m_state.loop_fd  = -1;
-    }
-
-    if (m_state.loop) {
-        pw_loop_leave(m_state.loop);
-        pw_loop_destroy(m_state.loop);
-        m_state.loop  = NULL;
-    }
-
-    if (m_state.pw_inited) {
-        pw_deinit();
-        m_state.pw_inited = false;
-    }
-
-    m_state.capturing = false;
 }
 
 
