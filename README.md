@@ -361,13 +361,8 @@ See `scran -h` for more details
 Send SIGUSR1 to the running scran to start grabbing inputs again after releasing with Tab.
 - Example: `pkill -SIGUSR1 scran`
 
-## TODOs (*not comprehensive*)
+## Main TODOs
 - GPU-accelerated video capture
-- More configuration
-  - Customizable keybindings
-    - Config file?
-  - UI customization, for example:
-    - Custom colors
 - Cross-display capture
     - Already handles separate simultaneous video capture per individual display
 
