@@ -364,7 +364,6 @@ Send SIGUSR1 to the running scran to start grabbing inputs again after releasing
 ## TODOs (*not comprehensive*)
 - GPU-accelerated video capture
 - More configuration
-  - Specify output file formats, encoding, etc.
   - Customizable keybindings
     - Config file?
   - UI customization, for example:
