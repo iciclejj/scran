@@ -54,7 +54,9 @@ struct scran g_state = {
     },
 };
 
-#define SCRAN_EPOLL_SIZE 3 // XXX: hardcoded: dbus/portal + wayland + pipewire
+// XXX TODO: Don't hardcode this.
+//   - Currently: dbus/portal + wayland + pipewire (main-loop + data-loop)
+#define SCRAN_EPOLL_SIZE 4
 static struct epoll_event m_epoll_events[SCRAN_EPOLL_SIZE];
 static int m_epoll_fd = -1;
 
