@@ -13,7 +13,6 @@
 #include <xkbcommon/xkbcommon.h>
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
-#include <libavutil/audio_fifo.h>
 #include <libavutil/buffer.h>
 
 #include "wlr-layer-shell-unstable-v1.h"
@@ -479,9 +478,15 @@ struct ffmpeg_context {
 
     struct ffmpeg_audio_context {
         AVCodecContext *codec_ctx;
-        AVFrame        *frame;
         AVPacket       *packet;
-        AVAudioFifo    *fifo;
+        AVFrame        *frame;
+        // Running count of samples written to frame->data.
+        //   - frame->nb_samples should stay at codec_ctx->frame_size, since
+        //     av_frame_make_writable() uses it to size the buffer.
+        //   - Total count since video start ~= nsec_to_samples(frame->pts) + frame_samples_count
+        uint32_t        frame_samples_count;
+        // Force next written captured sample to be aligned with 0 drift tolerance.
+        bool            resync_pts;
     } audio;
 
     enum scran_video_failure failure_mask;

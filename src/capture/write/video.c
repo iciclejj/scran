@@ -161,8 +161,6 @@ destroy_ffmpeg_audio(struct ffmpeg_audio_context *audio)
 {
     avcodec_free_context(&audio->codec_ctx);
     av_frame_free(&audio->frame);
-    av_audio_fifo_free(audio->fifo);
-    audio->fifo = NULL;
     av_packet_free(&audio->packet);
 }
 
@@ -261,6 +259,12 @@ init_ffmpeg_audio(struct scran_output *st_output, uint32_t audio_encoder_mask)
             eprintf("WARNING: Failed to allocate audio frame buffer for encoder '%s': %s\n", codec->name, av_err2str(ret));
             goto next_encoder;
         }
+        // pts defaults to AV_NOPTS_VALUE. See also `audio.frame_samples_count` comment.
+        ffmpeg->audio.frame->pts          = 0;
+        // Initialized to true to make sure it starts aligned, including
+        // dropping samples from before the video's start pts.
+        ffmpeg->audio.resync_pts          = true;
+        ffmpeg->audio.frame_samples_count = 0;
 
         eprintf("Using audio codec: %s\n", codec->name);
 
@@ -272,15 +276,6 @@ next_encoder:
     if (!ffmpeg->audio.codec_ctx) {
         print_unusable_encoders("audio", audio_encoders, ARRAY_LEN(audio_encoders), audio_encoder_mask);
         return false;
-    }
-
-    // AVAudioFifo
-    ffmpeg->audio.fifo = av_audio_fifo_alloc(
-        ffmpeg->audio.codec_ctx->sample_fmt, channel_layout.nb_channels, ffmpeg->audio.codec_ctx->frame_size
-    );
-    if (!ffmpeg->audio.fifo) {
-        eprintf("Error: Failed to allocate audio FIFO.\n");
-        goto fail;
     }
 
     // AVPacket (encoded)
