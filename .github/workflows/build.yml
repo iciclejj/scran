@@ -85,12 +85,14 @@ jobs:
           meson compile -C build-release
           meson test -C build-release --print-errorlogs
           meson install -C build-release
+          scran -v
 
       - name: Build and test scran (debug)
         run: |
           meson setup build-debug --buildtype=debug
           meson compile -C build-debug
           meson test -C build-debug --print-errorlogs
+          ./build-debug/scran -v
 
   nix:
     runs-on: ubuntu-latest
@@ -99,7 +101,11 @@ jobs:
       - uses: cachix/install-nix-action@v32
 
       - name: Build scran (release)
-        run: nix build -L .#release
+        run: |
+          nix build -L .#release
+          ./result/bin/scran -v
 
       - name: Build scran (debug)
-        run: nix build -L .#debug
+        run: |
+          nix build -L .#debug
+          ./result/bin/scran -v
