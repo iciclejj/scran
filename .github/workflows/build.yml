@@ -1,0 +1,95 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - distro: arch
+            image: archlinux:latest
+          - distro: fedora
+            image: fedora:latest
+          - distro: ubuntu
+            image: ubuntu:latest
+
+    steps:
+      - name: Install packages (Arch)
+        if: matrix.distro == 'arch'
+        run: |
+          pacman -Syu --noconfirm --needed \
+            base-devel git \
+            meson ninja gcc pkgconf \
+            wayland wayland-protocols libxkbcommon systemd-libs libpipewire \
+            ffmpeg \
+            python-fonttools
+
+      - name: Build and install Blend2D from the AUR (Arch)
+        if: matrix.distro == 'arch'
+        run: |
+          # makepkg can't run as root.
+          useradd --create-home builder
+          echo 'builder ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/builder
+          cd /home/builder
+          sudo -u builder git clone https://aur.archlinux.org/blend2d.git
+          cd blend2d
+          sudo -u builder makepkg -si --noconfirm
+
+      - name: Install packages (Fedora)
+        if: matrix.distro == 'fedora'
+        run: |
+          dnf install -y \
+            git \
+            meson ninja gcc pkg-config \
+            wayland-devel wayland-protocols-devel libxkbcommon-devel systemd-devel pipewire-devel \
+            libavcodec-free-devel libavutil-free-devel libavformat-free-devel blend2d-devel \
+            python3-fonttools
+
+      - name: Install packages (Ubuntu)
+        if: matrix.distro == 'ubuntu'
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y \
+            git ca-certificates cmake g++ \
+            meson ninja-build gcc pkg-config \
+            libwayland-dev wayland-protocols libxkbcommon-dev libsystemd-dev libpipewire-0.3-dev \
+            libavcodec-dev libavutil-dev libavformat-dev \
+            python3-fonttools
+
+      - name: Build and install Blend2D (Ubuntu)
+        if: matrix.distro == 'ubuntu'
+        run: |
+          git clone --depth 1 https://github.com/blend2d/blend2d.git /tmp/blend2d
+          git clone --depth 1 https://github.com/asmjit/asmjit.git /tmp/blend2d/3rdparty/asmjit
+          cmake -S /tmp/blend2d -B /tmp/blend2d/build -DCMAKE_BUILD_TYPE=Release
+          cmake --build /tmp/blend2d/build -j
+          cmake --install /tmp/blend2d/build
+          ldconfig
+
+      - uses: actions/checkout@v7
+
+      - name: Build and install scran
+        run: |
+          meson setup build --buildtype=release
+          meson compile -C build
+          meson install -C build
+
+  nix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v32
+
+      - name: Build scran
+        run: nix build -L
